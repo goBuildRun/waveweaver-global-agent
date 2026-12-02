@@ -1,7 +1,7 @@
 {
   "name": "waveweaver-atlassian-forge-rovo-mcp",
-  "version": "1.0.0",
-  "description": "Atlassian Forge App + Rovo Agent (rovo:agent / action) + Atlassian MCP Server & Teamwork Graph Integration for WaveWeaver 8-Stage Media OS (Codegeist 2026)",
+  "version": "1.2.0",
+  "description": "Atlassian Forge App + Rovo Agent (rovo:agent) + Assignable Jira Remote Agent (rovo:agentConnector / A2A 1.0 + FIT) + Atlassian MCP Server (rovo:mcp) & Teamwork Graph Integration for WaveWeaver 8-Stage Media OS (Codegeist 2026)",
   "type": "module",
   "main": "src/index.js",
   "scripts": {

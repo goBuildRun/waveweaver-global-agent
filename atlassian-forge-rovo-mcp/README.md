@@ -1,19 +1,22 @@
-# WaveWeaver for Atlassian Forge — Rovo Agent, Teamwork Graph & MCP Server (`Codegeist 2026`)
+# WaveWeaver for Atlassian Forge — Rovo Agent, Assignable Remote Agent (`rovo:agentConnector` / A2A 1.0), Teamwork Graph & MCP Server (`Codegeist 2026`)
 
-[![Atlassian Forge](https://img.shields.io/badge/Atlassian_Forge-nodejs20.x-0052CC)](./manifest.yml)
+[![Atlassian Forge](https://img.shields.io/badge/Atlassian_Forge-nodejs24.x-0052CC)](./manifest.yml)
 [![Rovo Agent](https://img.shields.io/badge/Rovo_Agent-@WaveWeaver-2684FF)](./manifest.yml)
-[![MCP Server](https://img.shields.io/badge/Protocol-Atlassian_MCP_(JSON--RPC_2.0)-10B981)](./src/index.js)
+[![Assignable Agent](https://img.shields.io/badge/Assignable_Agent-rovo%3AagentConnector_%7C_A2A_1.0-6554C0)](../a2a_connector.py)
+[![MCP Server](https://img.shields.io/badge/Protocol-Atlassian_MCP_(rovo%3Amcp)-10B981)](./src/index.js)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](../LICENSE)
 
-This directory contains the native **Atlassian Forge** application module for **WaveWeaver (织浪 AI)**, built specifically on Forge (`nodejs20.x`) during the **Codegeist 2026: Build with context. Ship with confidence. ($120,000+ Prize Pool)** submission period.
+This directory contains the native **Atlassian Forge** application module for **WaveWeaver (织浪 AI)**, built specifically on Forge (`nodejs24.x`) during the **Codegeist 2026: Build with context. Ship with confidence. ($120,000+ Prize Pool)** submission period.
 
 ---
 
 ## 🎯 Targeted Codegeist 2026 Categories & Bonus Prizes
 
 1. **Main Category**: *Apps for Software Teams* (connecting Jira Epics, Confluence release specs, and multi-format stakeholder communication)
-2. **Bonus Prize 1 — Best Agents (Rovo/Assignable agents · $1,500 × 6)**:
-   - Declares `rovo:agent` (`waveweaver-release-agent`) and 3 structured `action` tools (`traverse-teamwork-graph`, `audit-anti-ai-slop`, `synthesize-sprint-media-kit`) in [`manifest.yml`](./manifest.yml).
+2. **Bonus Prize 1 — Best Agents (Rovo & Assignable Agents · $1,500 × 6)**:
+   - **Conversational Rovo Agent (`rovo:agent` · `waveweaver-release-agent`)**: Synchronous tool calls (`traverse-teamwork-graph`, `audit-anti-ai-slop`, `synthesize-sprint-media-kit`) inside Rovo Chat, Confluence `/ai`, and Jira Automation.
+   - **Assignable Jira Remote Agent (`rovo:agentConnector` · `waveweaver-assignable-connector`)**: Registers WaveWeaver as an **assignable Jira agent** over **A2A 1.0 JSON-RPC** (`endpoint: waveweaver-a2a-json-rpc` ➔ `remotes: waveweaver-agent-remote` `/a2a/json-rpc` with `streaming: true`, `appSystemToken` / `appUserToken`, and Forge Invocation Token **FIT** validation in [`../a2a_connector.py`](../a2a_connector.py) & [`./src/index.js`](./src/index.js)).
+   - **Why Both (`rovo:agent` vs `rovo:agentConnector`)**: Per Atlassian's architecture pattern, synchronous Teamwork Graph lookups and lexical slop checks fit a single bounded Forge `action`, whereas **rendering a 60s `9:16` MPT neural avatar video + human calibration pause (`input-required`) + `CancelTask`** outlasts a single Forge invocation—making an A2A 1.0 `rovo:agentConnector` task lifecycle the exact right boundary when engineers assign a Jira Epic (`ENG-804`) directly to WaveWeaver.
 3. **Bonus Prize 2 — Best app with Atlassian MCP ($1,500 × 6)**:
    - Declares the native Atlassian Forge **`rovo:mcp`** module (`key: waveweaver-release-mcp`, `name: "WaveWeaver Release MCP"`) in [`manifest.yml`](./manifest.yml) exposing all 3 Forge actions (`traverse-teamwork-graph`, `audit-anti-ai-slop`, `synthesize-sprint-media-kit`) via the managed Atlassian MCP server to Rovo Studio and external MCP clients, plus a direct JSON-RPC 2.0 WebTrigger (`waveweaver-atlassian-mcp-server`) in [`src/index.js`](./src/index.js).
 4. **Bonus Prize 3 — Best apps with Teamwork Graph integration ($1,500 × 6)**:
@@ -36,16 +39,31 @@ Atlassian's Codegeist 2026 rubric highlights the **six types of context a compan
 
 ---
 
-## 🔌 Forge Architecture & MCP JSON-RPC 2.0 Interface
+## 🔌 Forge Architecture, Assignable A2A 1.0 Remote & MCP JSON-RPC 2.0 Interface
 
 ### 1. Forge Modules ([`manifest.yml`](./manifest.yml))
 - **`rovo:agent` (`waveweaver-release-agent`)**: Interactive Rovo agent with 3 bound actions and pre-configured sprint/epic conversation starters.
+- **`rovo:agentConnector` (`waveweaver-assignable-connector`)**: Jira Assignable Remote Agent (`productContexts: [jira]`, `protocols.agent2Agent.version: "1.0"`, `jsonRpcTransport: { endpoint: waveweaver-a2a-json-rpc, streaming: true }`) backed by Forge Remote (`REMOTE_BASE_URL` ➔ `/a2a/json-rpc`), Forge Invocation Token (**FIT**) verification against Atlassian JWKS, and Jira polling task invariants (retaining the initial `working` event before `input-required` pauses or `completed` artifacts).
 - **`rovo:mcp` (`waveweaver-release-mcp` · `"WaveWeaver Release MCP"`)**: Official Atlassian Forge MCP server declaration exposing `traverse-teamwork-graph`, `audit-anti-ai-slop`, and `synthesize-sprint-media-kit` directly through the Atlassian MCP server with per-user permission enforcement.
 - **`action` (`traverse-teamwork-graph`, `audit-anti-ai-slop`, `synthesize-sprint-media-kit`)**: Deterministic GET/CREATE handlers backed by [`src/index.js`](./src/index.js).
 - **`webtrigger` (`waveweaver-atlassian-mcp-server`)**: Exposes the same 3 capabilities over JSON-RPC 2.0 (`tools/list`, `tools/call`) to standalone HTTP MCP clients while honoring Forge tenant isolation.
-- **Least-Privilege Scopes**: `read:jira-work`, `read:confluence-content.summary`, `write:confluence-page` (zero customer data used for model training).
+- **Least-Privilege Scopes**: `read:jira-work`, `read:confluence-content.summary`, `write:confluence-page`, `read:app-user-token`, `read:app-system-token` (zero customer data used for model training).
 
-### 2. Testing the MCP Server Endpoint
+### 2. Testing the Assignable Agent A2A 1.0 Endpoint (`/a2a/json-rpc`)
+```bash
+# Start the local A2A 1.0 + Workbench remote (zero external dependencies)
+python3 ../server.py --port 8767
+
+# 1. Inspect the A2A 1.0 AgentCard
+curl -s http://127.0.0.1:8767/.well-known/agent-card.json | jq .
+
+# 2. Delegate a Jira Epic via A2A 1.0 SendMessage (returns result.task with initial `working` event + 2 artifacts)
+curl -s -X POST http://127.0.0.1:8767/a2a/json-rpc \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"role":"user","parts":[{"kind":"text","text":"Synthesize calibrated 5-format release package for ENG-804"}]}}}'
+```
+
+### 3. Testing the MCP Server Endpoint
 ```bash
 # List available Atlassian MCP tools
 curl -X POST "<YOUR_FORGE_WEBTRIGGER_URL>" \

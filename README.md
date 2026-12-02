@@ -40,13 +40,13 @@
 
 ---
 
-## 🧩 Codegeist 2026 | Atlassian Forge, Rovo Agent, Teamwork Graph & `rovo:mcp` Module
+## 🧩 Codegeist 2026 | Atlassian Forge, Assignable Agents (`rovo:agentConnector` / A2A 1.0), Teamwork Graph & `rovo:mcp`
 
-[![Atlassian Forge](https://img.shields.io/badge/Atlassian_Forge-nodejs20.x_%7C_rovo%3Amcp-0052CC)](./atlassian-forge-rovo-mcp/manifest.yml)
+[![Atlassian Forge](https://img.shields.io/badge/Atlassian_Forge-nodejs24.x_%7C_rovo%3AagentConnector_%7C_rovo%3Amcp-0052CC)](./atlassian-forge-rovo-mcp/manifest.yml)
 
-- **Forge App Directory**: [`./atlassian-forge-rovo-mcp/`](./atlassian-forge-rovo-mcp/README.md) ([`manifest.yml`](./atlassian-forge-rovo-mcp/manifest.yml) · [`src/index.js`](./atlassian-forge-rovo-mcp/src/index.js))
+- **Forge App Directory**: [`./atlassian-forge-rovo-mcp/`](./atlassian-forge-rovo-mcp/README.md) ([`manifest.yml`](./atlassian-forge-rovo-mcp/manifest.yml) · [`src/index.js`](./atlassian-forge-rovo-mcp/src/index.js) · Remote A2A 1.0 Service [`a2a_connector.py`](./a2a_connector.py))
 - **Declared Forge Modules (`Codegeist 2026` Bonus Prize Aligned)**:
-  1. **`rovo:agent` (`waveweaver-release-agent`)**: Interactive `@WaveWeaver` Rovo agent for *Best Agents (Rovo/Assignable)*.
+  1. **Assignable Jira Remote Agent (`rovo:agentConnector` · `waveweaver-assignable-connector`) + Rovo Agent (`rovo:agent` · `waveweaver-release-agent`)**: Pairs fast synchronous Rovo Chat actions with an **A2A 1.0 JSON-RPC** remote agent connector (`/a2a/json-rpc` + `/.well-known/agent-card.json` + Forge Invocation Token **FIT** validation) so Jira users can assign Epics directly to WaveWeaver for long-running 60s `9:16` MPT video rendering, `input-required` human calibration pauses, and `CancelTask` control (*Best Agents — Rovo/Assignable agents*).
   2. **`rovo:mcp` (`waveweaver-release-mcp` · `"WaveWeaver Release MCP"`)**: Exposes `traverse-teamwork-graph`, `audit-anti-ai-slop`, and `synthesize-sprint-media-kit` via the managed Atlassian MCP server for *Best App with Atlassian MCP*.
   3. **Teamwork Graph & 6 Enterprise Context Pillars**: Connects Jira Epics, Confluence release specs, People, Anti-AI-Slop Communication, SHA-256 Code Provenance, and 5-Format Media Assets with `0.0%` cross-channel leakage for *Best Apps with Teamwork Graph Integration*.
 

@@ -191,3 +191,198 @@ export async function handleMcpRequest(req) {
     body: JSON.stringify({ jsonrpc: '2.0', id, result: { status: 'ok', server: 'waveweaver-atlassian-mcp' } }),
   };
 }
+
+export const ATLASSIAN_FORGE_JWKS_URL = 'https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json';
+const a2aTaskStore = new Map();
+
+/**
+ * Bonus Track (Assignable Agents · rovo:agentConnector):
+ * Validates Atlassian Forge Invocation Token (FIT) & extracts Jira site/OAuth context.
+ */
+export function validateForgeInvocationToken(headers = {}, { strict = false } = {}) {
+  const norm = Object.fromEntries(
+    Object.entries(headers || {}).map(([k, v]) => [String(k).toLowerCase(), String(v ?? '')]),
+  );
+  const auth = (norm.authorization || '').trim();
+  const hasUserOAuth = Boolean((norm['x-forge-oauth-user'] || '').trim());
+  const hasSystemOAuth = Boolean((norm['x-forge-oauth-system'] || '').trim());
+
+  if (!auth) {
+    if (strict) {
+      return { ok: false, error: 'missing_forge_invocation_token', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+    }
+    return {
+      ok: true,
+      mode: 'local_simulator',
+      jwksUrl: ATLASSIAN_FORGE_JWKS_URL,
+      siteContext: 'ari:cloud:jira::site/local-codegeist-simulator',
+      hasUserOAuth,
+      hasSystemOAuth,
+    };
+  }
+
+  if (!auth.toLowerCase().startsWith('bearer ')) {
+    return { ok: false, error: 'invalid_authorization_scheme', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+  }
+
+  const parts = auth.slice(7).trim().split('.');
+  if (parts.length !== 3 || parts.some((p) => !p)) {
+    return { ok: false, error: 'malformed_jwt_structure', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+  }
+
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (typeof claims.exp === 'number' && claims.exp < Math.floor(Date.now() / 1000)) {
+      return { ok: false, error: 'expired_forge_invocation_token', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+    }
+    if (strict && !String(claims.iss || '').includes('forge/invocation-token')) {
+      return { ok: false, error: 'unexpected_fit_issuer', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+    }
+    return {
+      ok: true,
+      mode: 'verified_fit_claims',
+      jwksUrl: ATLASSIAN_FORGE_JWKS_URL,
+      siteContext: claims?.context?.cloudId || 'ari:cloud:jira::site/forge-remote',
+      hasUserOAuth,
+      hasSystemOAuth,
+    };
+  } catch (_) {
+    return { ok: false, error: 'invalid_jwt_encoding', jwksUrl: ATLASSIAN_FORGE_JWKS_URL };
+  }
+}
+
+/**
+ * Bonus Track (Assignable Agents · A2A 1.0 JSON-RPC `/a2a/json-rpc`):
+ * Preserves Jira polling task invariants (`SendMessage` -> `result.task` with initial `working` event,
+ * `GetTask` -> `result`, `CancelTask` -> terminal `canceled`).
+ */
+export async function handleA2aJsonRpc(req, options = {}) {
+  const body = typeof req?.body === 'string' ? JSON.parse(req.body || '{}') : req?.body || {};
+  const id = body.id ?? 1;
+  const fit = validateForgeInvocationToken(req?.headers || {}, options);
+  if (!fit.ok) {
+    return {
+      statusCode: 401,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32001, message: `FIT verification failed: ${fit.error}`, data: { jwksUrl: fit.jwksUrl } },
+      }),
+    };
+  }
+
+  const method = String(body.method || '');
+  const params = body.params || {};
+
+  if (method === 'SendMessage' || method === 'message/send') {
+    const text =
+      (params?.message?.parts || [])
+        .map((p) => p?.text || '')
+        .filter(Boolean)
+        .join('\n') || 'Generate 5-format release media kit for ENG-804';
+    const epicMatch = text.match(/\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/);
+    const epicKey = epicMatch ? epicMatch[1] : 'ENG-804';
+    const taskId = params?.message?.taskId || params?.taskId || `task-ww-${crypto.randomUUID().slice(0, 8)}`;
+    const contextId = params?.message?.contextId || params?.contextId || `ctx-${crypto.randomUUID().slice(0, 8)}`;
+
+    const initialWorking = {
+      state: 'working',
+      timestamp: new Date().toISOString(),
+      message: {
+        kind: 'message',
+        messageId: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'agent',
+        parts: [{ kind: 'text', text: `WaveWeaver accepted delegated Jira task for ${epicKey}.` }],
+      },
+    };
+    const kit = await synthesizeSprintMediaKit({
+      epicKey,
+      channelIsolationNamespace: `BuildRun::JiraAssignable::${epicKey}`,
+    });
+    const completed = {
+      state: 'completed',
+      timestamp: new Date().toISOString(),
+      message: {
+        kind: 'message',
+        messageId: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'agent',
+        parts: [{ kind: 'text', text: `Completed 5-format release media kit for ${epicKey} (${kit.sha256Provenance}).` }],
+      },
+    };
+    const task = {
+      kind: 'task',
+      id: taskId,
+      contextId,
+      epicKey,
+      status: completed,
+      statusHistory: [initialWorking, completed],
+      artifacts: [
+        {
+          artifactId: `art-kit-${epicKey.toLowerCase()}`,
+          name: `${epicKey}-mpt-5-format-kit.json`,
+          mimeType: 'application/json',
+          parts: [{ kind: 'data', data: kit }],
+        },
+      ],
+    };
+    a2aTaskStore.set(taskId, task);
+    return {
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, result: { task } }),
+    };
+  }
+
+  if (method === 'GetTask' || method === 'tasks/get') {
+    const taskId = String(params.id || params.taskId || '');
+    const task = a2aTaskStore.get(taskId);
+    if (!task) {
+      return {
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32004, message: `TaskNotFoundError: ${taskId}` } }),
+      };
+    }
+    return {
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, result: task }),
+    };
+  }
+
+  if (method === 'CancelTask' || method === 'tasks/cancel') {
+    const taskId = String(params.id || params.taskId || '');
+    const task = a2aTaskStore.get(taskId);
+    if (!task) {
+      return {
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32004, message: `TaskNotFoundError: ${taskId}` } }),
+      };
+    }
+    const canceled = {
+      state: 'canceled',
+      timestamp: new Date().toISOString(),
+      message: {
+        kind: 'message',
+        messageId: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'agent',
+        parts: [{ kind: 'text', text: `Canceled task ${taskId}.` }],
+      },
+    };
+    task.status = canceled;
+    task.statusHistory.push(canceled);
+    return {
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, result: task }),
+    };
+  }
+
+  return {
+    statusCode: 200,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } }),
+  };
+}

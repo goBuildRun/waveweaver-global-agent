@@ -25,10 +25,12 @@ from integrations import (
 from twitch_codex import TwitchCodexPipeline, render_overlay_html, replay_fixture
 from live_twitch import LiveTwitchState
 import gno_provenance as gp
+from a2a_connector import WaveWeaverA2ATaskManager, build_agent_card
 
 ENGINE = WaveWeaverHackathonEngine()
 TWITCH = TwitchCodexPipeline.from_env()
 LIVE = LiveTwitchState()
+A2A = WaveWeaverA2ATaskManager()
 TWITCH_LOCK = threading.RLock()
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "eventsub_replay.json"
@@ -227,6 +229,10 @@ class WaveWeaverRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         clean_path = urlsplit(self.path).path
+        if clean_path in ("/.well-known/agent-card.json", "/.well-known/agent.json", "/api/a2a/agent-card"):
+            host_hdr = self.headers.get("Host") or "127.0.0.1:8767"
+            self._send_json(build_agent_card(f"http://{host_hdr}"), 200)
+            return
         if clean_path in ("/api/twitch/events", "/events"):
             role = (parse_qs(urlsplit(self.path).query).get("role") or ["overlay"])[0]
             self._stream_sse(role)
@@ -295,6 +301,22 @@ class WaveWeaverRequestHandler(BaseHTTPRequestHandler):
             body = json.loads(raw_body) if raw_body else {}
         except json.JSONDecodeError:
             body = {}
+        if clean_path == "/a2a/json-rpc":
+            req_headers = dict(self.headers.items())
+            rpc_method = str(body.get("method") or "")
+            if rpc_method in ("SendStreamingMessage", "message/stream"):
+                status_code, frames = A2A.stream_sse_events(body, req_headers)
+                payload_bytes = "".join(frames).encode("utf-8")
+                self.send_response(status_code)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("Content-Length", str(len(payload_bytes)))
+                self.end_headers()
+                self.wfile.write(payload_bytes)
+                return
+            status_code, rpc_resp = A2A.handle_jsonrpc(body, req_headers)
+            self._send_json(rpc_resp, status_code)
+            return
         res = handle_api_request("POST", clean_path, body, dict(self.headers.items()))
         if res.get("ok"):
             status = 200
